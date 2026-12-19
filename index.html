@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>经济学原理 · 期末冲刺</title>
+  <meta name="description" content="2026 经济学原理期末冲刺。期末题库 414 题，作业补充 138 题，含完整推导、核心知识点与 95 幅图解。可按知识点筛选，重练错题，收藏并记录笔记。">
+  <meta name="theme-color" content="#f5f7fb">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script defer src="bank.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#question">跳到当前题目</a>
+<header>
+  <div class="shell top">
+    <div class="brand"><img src="favicon.svg" alt="" width="37" height="37"><h1>经济学原理</h1><span>期末冲刺</span></div>
+    <nav class="modes" aria-label="练习方式">
+      <button data-mode="all" aria-current="page"><i data-icon="book"></i>逐题练习</button>
+      <button data-mode="wrong"><i data-icon="wrong"></i>错题本<span id="wrongBadge" class="badge" hidden></span></button>
+      <button data-mode="star"><i data-icon="star"></i>我的收藏</button>
+    </nav>
+    <div class="toolbar">
+      <button class="text" id="help" aria-label="使用帮助" title="使用帮助"><i data-icon="help"></i><span>使用帮助</span></button>
+      <span class="separator"></span>
+      <button class="text" id="settings" aria-label="设置与学习记录" title="设置与学习记录"><i data-icon="settings"></i></button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <section class="filters" aria-label="练习范围">
+    <nav class="books" aria-label="选择题库">
+      <button data-book="0" aria-pressed="true">期末题库 <small>414</small></button>
+      <button data-book="8">作业补充 <small>138</small></button>
+      <select id="volume" aria-label="切换分册和题型"></select>
+    </nav>
+    <div class="filter-actions">
+      <label class="search"><i data-icon="search"></i><input id="search" type="search" aria-label="搜索题干、选项、题号或知识点" placeholder="搜索关键词或题号" autocomplete="off"><kbd>/</kbd></label>
+      <button id="filter" class="btn"><i data-icon="filter"></i>筛选<span id="filterBadge" hidden></span></button>
+      <button id="shuffle" class="btn" aria-pressed="false"><i data-icon="shuffle"></i><span>打乱顺序</span></button>
+    </div>
+  </section>
+  <div class="scope" hidden id="scope"><span id="matches"></span><button class="text" id="resetFilter">清除筛选</button></div>
+  <div id="warning" role="alert" hidden></div>
+  <div class="layout">
+    <section class="workspace" aria-label="答题区">
+      <article class="sheet panel" id="question" tabindex="-1">
+        <noscript>请开启 JavaScript 来使用交互题库。</noscript>
+        <div id="empty" hidden></div>
+        <div id="exercise" hidden>
+          <div class="card-head">
+            <div class="identity"><h2 id="number"></h2><span id="kind" class="tag"></span><span class="meta" id="source"></span></div>
+            <div class="utilities">
+              <button id="star" class="text" aria-pressed="false"><i data-icon="star"></i><span>收藏</span></button>
+              <button id="note" aria-label="笔记" class="text" aria-expanded="false" aria-controls="notes"><i data-icon="edit"></i><span>笔记</span></button>
+            </div>
+          </div>
+          <details id="context" class="reading" hidden><summary><i data-icon="layers"></i><span></span><i data-icon="down"></i></summary><div class="prose"></div></details>
+          <div class="reading stem" id="stem"></div>
+          <div id="options" class="choices reading" role="group" aria-labelledby="stem"></div>
+          <section id="notes" hidden>
+            <label for="draft">本题笔记</label><small id="saved" role="status"></small>
+            <textarea id="draft" rows="4" maxlength="10000" placeholder="写下推导思路、易错点，或下次复习时想提醒自己的事…"></textarea>
+          </section>
+          <div class="actions">
+            <button class="btn primary" id="grade"><span>提交答案</span><i data-icon="enter"></i></button>
+            <button class="btn" id="explain" aria-controls="analysis" aria-expanded="false"><i data-icon="bulb"></i><span>查看解析</span></button>
+            <span class="reference" id="reference"></span>
+          </div>
+          <div id="feedback" class="reading" role="status" hidden></div>
+          <section id="analysis" class="reading" hidden aria-label="讲义解析"></section>
+          <nav class="pager" aria-label="切换题目">
+            <button class="btn" id="prev"><i data-icon="left"></i>上一题</button>
+            <button class="text" id="position" aria-label="打开答题卡"></button>
+            <button class="btn" id="next">下一题<i data-icon="right"></i></button>
+          </nav>
+        </div>
+      </article>
+      <div class="shortcuts" aria-label="键盘操作">
+        <span><i data-icon="keyboard"></i>快捷键</span>
+        <span><kbd>A</kbd>–<kbd>D</kbd> 选择选项</span><span><kbd>Enter</kbd> 提交答案</span>
+        <span><kbd>←</kbd><kbd>→</kbd> 切换题目</span>
+      </div>
+    </section>
+    <aside class="side" aria-label="学习进度与答题卡">
+      <section class="panel progress">
+        <div class="progress-head">
+          <img src="study.svg" width="154" height="104" alt="" class="study">
+          <div class="progress-title"><h2>学习进度</h2><span id="percent"></span></div>
+          <div class="completed"><b id="completed">0</b><span id="total">/ 414 题</span></div>
+          <div class="track" role="progressbar" aria-label="作答进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+        </div>
+        <div class="stats">
+          <div><b id="passed">0</b><span><i class="dot pass"></i>已掌握</span></div>
+          <div><b id="missed">0</b><span><i class="dot miss"></i>待复习</span></div>
+          <div><b id="todo">414</b><span><i class="dot"></i>未作答</span></div>
+        </div>
+      </section>
+      <section class="panel map" aria-label="题号跳转">
+        <div class="map-head"><h2><i data-icon="grid"></i>答题卡</h2><button id="fullGrid" class="text">全部题号<i data-icon="expand"></i></button></div>
+        <div class="map-nav"><span id="mapTitle"></span><div><button id="mapPrev" aria-label="上一组题号"><i data-icon="left"></i></button><button id="mapNext" aria-label="下一组题号"><i data-icon="right"></i></button></div></div>
+        <div class="tiles" id="tiles"></div>
+        <div class="legend"><span><i class="box current"></i>当前</span><span><i class="box pass"></i>答对</span><span><i class="box miss"></i>答错</span><span><i class="box mark"></i>收藏</span></div>
+      </section>
+    </aside>
+  </div>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="modal-head"><h2 id="dialogTitle"></h2><button class="text" aria-label="关闭" id="close"><i data-icon="x"></i></button></div><div class="modal-body" id="modal"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
