@@ -12,6 +12,8 @@ window.StudySync=(()=>{
     const user=load(key+'-user');
     return user?.id?key+'-account-'+user.id:key;
   }
+  const api="https://economics-study-sync.vercel.app/api/study";
+  const apiOrigin=new URL(api).origin;
   let loading;
   function sdk(){
     if(window.puter?.auth)return Promise.resolve(window.puter);
@@ -28,6 +30,20 @@ window.StudySync=(()=>{
   const identify=u=>({id:u.uuid||u.uid||u.username,name:u.username||'Puter'});
   function start({key,storeKey,openDialog,close,toast,cleanRecords,snapshot,has,apply}){
     const accountKey=key+'-user',user=load(accountKey),metaKey=storeKey+'-edits';
+    const github=user?.provider==='github';
+    const authKey=key+'-gh-session';
+    async function githubRequest(route,body){
+      const session=load(authKey);
+      if(!session||session.id!==user.id||storeKey!==storageKey(key))throw Error('login');
+      const r=await fetch(api+'?route='+route,{
+        headers:{Authorization:'Bearer '+session.token,...(body?{'Content-Type':'application/json'}:{})},
+        method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
+        signal:AbortSignal.timeout(30000),cache:'no-store'
+      });
+      if(r.status===401)throw Error('login');
+      if(!r.ok)throw Error('cloud');
+      return r.json();
+    }
     const prefix='econ-final-2026-v1-',local=load(metaKey,{cells:{},dirty:[]});
     const cells=local.cells,dirty=new Set(local.dirty);
     let device=load(key+'-device'),timer,busy,loggingOut=false,initial=true;
@@ -64,8 +80,8 @@ window.StudySync=(()=>{
       previous=structuredClone(data);
       if(dirty.size)enqueue();
     }
-    function mergeGuest(){
-      const guest=load(key,{});
+    function mergeGuest(source=key){
+      const guest=load(source,{});
       for(const [id,r] of Object.entries(cleanRecords(guest.records||{}))){
         for(const f of fields){
           const name=id+'/'+f,v=value(r,f);
@@ -117,39 +133,52 @@ window.StudySync=(()=>{
     async function run(pull){
       const startPosition=snapshot().last;
       status('同步中','正在同步学习记录…');
-      const p=await sdk();
-      ensureAccount(p);
-      const identity=identify(await p.auth.getUser());
-      if(identity.id!==user.id)throw Error('login');
+      const p=github?null:await sdk();
+      if(!github){
+        ensureAccount(p);
+        if(identify(await p.auth.getUser()).id!==user.id)throw Error('login');
+      }
       const root=prefix+user.id+'-';
       if(pull||initial){
-        const rows=await p.kv.list(root+'*',true);
-        ensureAccount(p);
+        const rows=github?(await githubRequest('read')).map(value=>({key:root,value})):await p.kv.list(root+'*',true);
+        if(!github)ensureAccount(p);
+        if(storageKey(key)!==storeKey||loggingOut)return false;
         combine(rows);
         if(initial&&load(storeKey+'-merge')){
-          mergeGuest();localStorage.removeItem(storeKey+'-merge');
+          const source=load(storeKey+'-merge');
+          mergeGuest(typeof source==='string'&&source.startsWith(key+'-account-')?source:key);
+          localStorage.removeItem(storeKey+'-merge');
         }
         persist();
         materialize(initial&&snapshot().last===startPosition&&!document.activeElement?.matches('textarea,input'));
         initial=false;
       }
-      // Keep each value below Puter's per-key limit, even for long drafts.
-      const batches=new Map();
-      for(const name of dirty){
-        const group=bucket(name);
-        if(!batches.has(group))batches.set(group,{});
+      if(github){
+        if(dirty.size){
+          const pending=new Map([...dirty].map(k=>[k,cells[k]]));
+          const result=await githubRequest('write',{device,cells});
+          if(!result.ok)throw Error('write');
+          for(const [k,version] of pending)if(cells[k]===version)dirty.delete(k);
+        }
+      }else{
+        // Keep each value below Puter's per-key limit, even for long drafts.
+        const batches=new Map();
+        for(const name of dirty){
+          const group=bucket(name);
+          if(!batches.has(group))batches.set(group,{});
+        }
+        for(const [name,cell] of Object.entries(cells)){
+          const group=bucket(name);
+          if(batches.has(group))batches.get(group)[name]=cell;
+        }
+        const items=[...batches].map(([g,b])=>({key:root+device+'-'+g,value:JSON.stringify(b)}));
+        for(let i=0;i<items.length;i+=20){
+          ensureAccount(p);
+          const result=await p.kv.set(items.slice(i,i+20));
+          if(result===false)throw Error('write');
+        }
+        for(const b of batches.values())for(const [k,v] of Object.entries(b))if(cells[k]===v)dirty.delete(k);
       }
-      for(const [name,cell] of Object.entries(cells)){
-        const group=bucket(name);
-        if(batches.has(group))batches.get(group)[name]=cell;
-      }
-      const items=[...batches].map(([g,b])=>({key:root+device+'-'+g,value:JSON.stringify(b)}));
-      for(let i=0;i<items.length;i+=20){
-        ensureAccount(p);
-        const result=await p.kv.set(items.slice(i,i+20));
-        if(result===false)throw Error('write');
-      }
-      for(const b of batches.values())for(const [k,v] of Object.entries(b))if(cells[k]===v)dirty.delete(k);
       persist();
       if(dirty.size)enqueue();
       else status('已同步','同步完成 · '+new Date().toLocaleTimeString('zh-CN'));
@@ -168,7 +197,41 @@ window.StudySync=(()=>{
     }
     function reload(){
       history.replaceState(null,"",location.pathname+location.search);
-      if(!location.hash)location.reload();
+      location.reload();
+    }
+    let stopLogin;
+    function githubLogin(){
+      stopLogin?.();
+      const btn=$('githubLogin'),info=$('syncInfo');
+      const source=user&&!github?storeKey:$('mergeGuest')?.checked?key:null;
+      const popup=window.open(api+'?route=login','_blank','popup,width=620,height=760');
+      if(!popup){info.textContent='请允许浏览器弹窗，再点一次 GitHub 登录。';return}
+      btn.disabled=true;
+      info.textContent='请在 GitHub 窗口确认授权。';
+      const receive=e=>{
+        if(e.origin!==apiOrigin||e.source!==popup||e.data?.type!=='study-github')return;
+        const {id,name,token}=e.data;
+        if(!/^gh-[0-9]+$/.test(id)||typeof name!=='string'||!token)return;
+        stopLogin();
+        if(github&&user.id!==id){info.textContent='账号不一致，请先退出再切换。';return}
+        try{
+          if(source)set(key+'-account-'+id+'-merge',source);
+          set(authKey,{id,token});
+          set(accountKey,{id,name,provider:'github'});
+          if(user&&!github)window.puter?.auth.signOut();
+          reload();
+        }catch{info.textContent='本机存储不可用，请先备份进度并检查浏览器设置。'}
+      };
+      window.addEventListener('message',receive);
+      const check=setInterval(()=>{
+        if(popup.closed){
+          stopLogin();info.textContent='窗口已关闭，未收到授权时可重新登录。';
+        }
+      },1200);
+      stopLogin=()=>{
+        clearInterval(check);window.removeEventListener('message',receive);
+        btn.disabled=false;stopLogin=null;
+      };
     }
     function login(){
       const btn=$('signIn');
@@ -191,7 +254,8 @@ window.StudySync=(()=>{
     async function logout(){
       if(dirty.size&&!await sync(true)&&!confirm('仍有未上传的记录，退出后只会留在本机的该账户下。确定退出？'))return;
       loggingOut=true;clearTimeout(timer);
-      try{await window.puter?.auth.signOut()}catch{}
+      if(github)localStorage.removeItem(authKey);
+      else try{await window.puter?.auth.signOut()}catch{}
       localStorage.removeItem(accountKey);
       reload();
     }
@@ -199,22 +263,28 @@ window.StudySync=(()=>{
       const guest=load(key,{}),count=Object.keys(guest.records||{}).length;
       openDialog('账户与同步',`<section class="cloud">
         <h3 id="cloudName"></h3>
-        <p>在不同设备登录同一个 Puter 账号，即可同步答题、收藏、笔记、计算草稿和上次练习位置。</p>
-        ${!user&&count?`<label class="check"><input type="checkbox" id="mergeGuest"> 合并本机游客记录（${count} 题）</label><p>仅补充云端没有的内容。游客记录仍会保留。</p>`:''}
+        <p>在不同设备登录同一 GitHub 账号，同步答题、收藏、笔记、计算草稿和练习位置。</p>
+        ${!user&&count?`<label class="check"><input type="checkbox" id="mergeGuest"> 合并本机游客记录（${count} 题）</label><p>只补充云端没有的内容，保留本机游客记录。</p>`:''}
         <p id="syncInfo" role="status"></p>
-        <div class="cloudActions">
-        ${user?'<button class="btn primary" id="syncNow">立即同步</button><button class="btn" id="logout">退出账户</button>':''}
-        <button class="btn ${user?'':'primary'}" disabled id="signIn">${user?'重新登录':'登录 / 注册 Puter'}</button></div>
-        <p>使用 Puter 个人额度，免费额度用完后可继续在本机练习。相同内容以较新的修改为准。退出后会恢复本机游客记录。共用设备请使用无痕窗口。</p>
+        ${user?'<div class="cloudActions"><button class="btn primary" id="syncNow">立即同步</button><button class="btn" id="logout">退出账户</button></div>':''}
+        <button class="btn gitLogin" id="githubLogin"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.4 3.5 1.1.1-.8.4-1.4.8-1.7-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.3-3.2-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.3v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>${github?'重新授权 GitHub':user?'登录 GitHub 并合并当前记录':'使用 GitHub 登录'}</button>
+        <p>GitHub 只用于确认身份，不申请仓库读写权限。记录存于本站的 Vercel 私有存储，同一项以较新修改为准。共用设备请使用无痕窗口。</p>
+        ${github?'':`<button class="text" id="signIn">${user?'重新登录 Puter':'已有 Puter 记录？登录并迁移'}</button>`}
         </section>`);
-      $('cloudName').textContent=user?user.name:'当前为游客';
-      $('syncInfo').textContent=user?message:'加载登录组件中…';
-      const btn=$('signIn');
-      btn.onclick=login;
-      sdk().then(()=>{
-        btn.disabled=false;
-        if(!user&&$('syncInfo'))$('syncInfo').textContent='登录后记录保存在你的 Puter 账户中。';
-      }).catch(()=>{if($('syncInfo'))$('syncInfo').textContent='登录服务无法连接，请检查网络后重新打开。'});
+      $('cloudName').textContent=user?(github?'GitHub · @':'Puter · ')+user.name:'当前为游客';
+      $('syncInfo').textContent=user?message:'登录后可在另一台设备继续练习。';
+      $('githubLogin').onclick=githubLogin;
+      if(!github)$('signIn').onclick=async()=>{
+        if(window.puter?.auth){login();return}
+        const button=$('signIn');
+        button.disabled=true;
+        try{
+          await sdk();
+          button.textContent='继续登录 Puter';
+          if($('syncInfo'))$('syncInfo').textContent='请再次点击下方按钮打开 Puter 登录页，先同步旧记录，再合并到 GitHub。';
+        }catch{button.textContent='加载失败，重试 Puter 登录'}
+        finally{button.disabled=false}
+      };
       if(user){
         $('syncNow').onclick=async()=>{
           if(await sync(true)&&has(cells.last?.[2])&&cells.last[2]!==snapshot().last){
@@ -225,6 +295,7 @@ window.StudySync=(()=>{
       }
     }
     $('account').onclick=panel;
+    $('dialog').addEventListener('close',()=>stopLogin?.());
     window.addEventListener('storage',e=>{if(e.key===accountKey&&storageKey(key)!==storeKey)reload()});
     if(user){
       if(!device){device=crypto.randomUUID();set(key+'-device',device)}
