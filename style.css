@@ -433,3 +433,13 @@ span.tex.long{margin-inline:0}
 .books{gap:6px}
 #analysis .frag,#context .frag,#stem .frag{margin-block:12px}
 }
+#account{color:var(--blue);gap:5px;background:#eff4ff;padding:8px 12px;border-radius:9px}
+#syncLabel{font-size:14px;font-weight:600;white-space:nowrap}
+.cloud .check{display:flex;align-items:center;gap:8px;font-weight:600;margin-top:20px}
+.cloud input{accent-color:var(--blue)}
+.cloud h3{overflow-wrap:anywhere}
+.cloudActions{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+#syncInfo{background:#eff5ff;padding:10px 14px;border-radius:10px;color:var(--blue)}
+@media(max-width:1100px){.top{column-gap:18px}.toolbar{gap:8px}.toolbar span{display:none}.brand span{display:none}}
+@media(max-width:740px){.top{column-gap:0}#account{padding:7px 8px}.toolbar{gap:5px}}
+@media(max-width:370px){#account .icon{display:none}.brand h1{font-size:16px}}

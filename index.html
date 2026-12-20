@@ -8,10 +8,11 @@
   <meta name="theme-color" content="#f5f7fb">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=sync1">
   <script defer src="vendor/katex/katex.min.js"></script>
   <script defer src="bank.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="sync.js?v=sync1"></script>
+  <script defer src="app.js?v=sync1"></script>
 </head>
 <body>
 <a class="skip" href="#question">跳到当前题目</a>
@@ -24,6 +25,7 @@
       <button data-mode="star"><i data-icon="star"></i>我的收藏</button>
     </nav>
     <div class="toolbar">
+      <button class="text" id="account" aria-label="账户与同步"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg><b id="syncLabel">登录</b></button>
       <button class="text" id="help" aria-label="使用帮助" title="使用帮助"><i data-icon="help"></i><span>使用帮助</span></button>
       <span class="separator"></span>
       <button class="text" id="settings" aria-label="设置与学习记录" title="设置与学习记录"><i data-icon="settings"></i></button>

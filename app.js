@@ -89,14 +89,17 @@
     }
     return out;
   }
-  let records={},last='',size='normal';
+  let records={},last='',size='normal',sync,applying=false;
+  const storeKey=StudySync.storageKey(key);
   try{
-    const stored=JSON.parse(localStorage.getItem(key)||'{}');
+    const stored=JSON.parse(localStorage.getItem(storeKey)||'{}');
     records=cleanRecords(stored.records||{});last=stored.last;size=stored.size==='large'?'large':'normal';
   }catch{warn()}
   function save(){
+    const data={records,last:current?.id||last,size};
+    if(sync&&!applying)sync.changed(data);
     try{
-      localStorage.setItem(key,JSON.stringify({records,last:current?.id || last,size}));
+      localStorage.setItem(storeKey,JSON.stringify(data));
       return true;
     }catch{warn();return false}
   }
@@ -110,7 +113,7 @@
   let mapPages=[],mapPage=0;
   const requested=()=>byId.get(location.hash.replace(/^#q=/,''));
   try{
-    const session=JSON.parse(localStorage.getItem(key+'-view')||'{}');
+    const session=JSON.parse(localStorage.getItem(storeKey+'-view')||'{}');
     if((requested()?.id||last)===session.id && session.view){
       view={...defaultView,...session.view};
       if(session.ids?.length===bank.length && session.ids.every(id=>byId.has(id)))order=session.ids.map(id=>byId.get(id));
@@ -120,7 +123,7 @@
     if(!current)return;
     try{
       history.replaceState(null,'','#q='+current.id);
-      localStorage.setItem(key+"-view",JSON.stringify({id:current.id,view,ids:order===bank?null:order.map(q=>q.id)}));
+      localStorage.setItem(storeKey+"-view",JSON.stringify({id:current.id,view,ids:order===bank?null:order.map(q=>q.id)}));
     }catch{}
     last=current.id;
     save();
@@ -574,10 +577,10 @@
     <p>期末题库有 398 道单选题和 16 道计算题。作业补充只收录三次作业中未与期末题合并的 138 题。下拉菜单可选分册、作业、计算题或两部分合练。</p>
     <h3>查看双份解析</h3><p>275 道期末题配有作业详解。题意、关键条件和解法一致的题合并展示，保留作业原文和原编号。条件或问题不同的题单独保留。用答题卡按原作业号可直接找到合并题。</p>
     <h3>答题与复习</h3><p>A–D 选择，回车提交，方向键换题，按 / 搜索。单选题直接看解析不计分。计算题可写草稿，对照解答后自评。标为待复习的题进入错题本。点击原卷图片可放大，选项中的图片可通过题干下方的放大按钮查看。</p>
-    <h3>自动续练</h3><p>在同一浏览器重新打开首页即可继续。记录保存在本机，可从设置导出备份。知识点标签用于辅助筛选。</p>`);
+    <h3>自动续练</h3><p>在同一浏览器重新打开首页即可继续。点击右上角的账户按钮可跨设备同步。知识点标签用于辅助筛选。</p>`);
   function settings(){
     openDialog('设置与学习记录',`<label>阅读字号<select id="size"><option value="normal">标准</option><option value="large">大号</option></select></label>
-      <h3>学习记录</h3><p>答题、收藏和笔记保存在当前浏览器。更换设备前，可导出文件，在另一台设备上导入。</p>
+      <h3>学习记录</h3><p>游客记录只保存在当前浏览器。登录后可跨设备同步，也可以导出文件备份。</p>
       <div class="modal-actions"><button class="btn" id="export">导出记录</button><button class="btn" id="import">导入记录</button><input type="file" accept=".json" id="file" hidden></div>
       <div id="importInfo" role="status" class="info"></div>
       <h3>重新开始</h3><p>清空两部分的答题结果，保留收藏与笔记。</p>
@@ -645,5 +648,27 @@
   const resume=requested()||byId.get(last);
   if(resume&&!matches(resume))view={...defaultView,book:resume.hw?8:0};
   render(resume);
+  sync=StudySync.start({
+    key,storeKey,openDialog,close,toast,cleanRecords,
+    snapshot:()=>({records,last}),
+    has:id=>byId.has(id),
+    apply(data,jump){
+      const before=record(current||{});
+      records=cleanRecords(data.records);
+      const target=jump&&byId.get(data.last)||current;
+      applying=true;
+      try{
+        if(jump){
+          view={...defaultView,book:target?.hw?8:0};order=bank;lastPractice=null;
+          render(target);
+        }else if(current&&JSON.stringify(cleanRecords({[current.id]:before})[current.id])!==JSON.stringify(record(current))){
+          const wasOpen=!$('notes').hidden,wasExplaining=explaining;
+          render(current);
+          if(current&&wasOpen)notes(true);
+          if(current&&wasExplaining){explaining=true;options();analysis()}
+        }else{updateNav();save()}
+      }finally{applying=false}
+    }
+  });
   document.fonts.ready.then(()=>fitMath($('question')));
 })();
